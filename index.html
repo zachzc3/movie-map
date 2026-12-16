@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Movie Map</title>
+<meta name="description" content="A map of thousands of movies you can regroup by director, actor, genre, franchise, decade, setting, subject and more.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Movie Map</h1>
+  <nav aria-label="Views">
+    <button data-v="map" aria-pressed="true">Map</button><button data-v="time" aria-pressed="false">Timeline</button><button data-v="charts" aria-pressed="false">Biggest</button><button data-v="you" aria-pressed="false">For you</button>
+  </nav>
+  <div class="find"><input id="q" type="search" placeholder="Find a movie, person or subject" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Find a movie, person or subject"><ul id="hits" role="listbox" hidden></ul></div>
+  <button id="lucky">Surprise me</button>
+  <button id="ftoggle" aria-expanded="false" aria-controls="filters">Filters</button>
+</header>
+<div id="groupbar"><span id="gl">Group by</span><div id="by" role="group" aria-labelledby="gl"></div></div>
+<div id="filters">
+  <div id="fams" role="group" aria-label="Genres"></div>
+  <label>Released <input id="y0" type="number" inputmode="numeric" aria-label="From year"> to <input id="y1" type="number" inputmode="numeric" aria-label="To year"></label>
+  <label>Style <select id="genre"></select></label>
+  <label>From <select id="country"></select></label>
+  <label>Show <select id="seen"><option value="">All movies</option><option value="rated">Movies I rated</option><option value="new">Movies I have not rated</option><option value="want">My watchlist</option></select></label>
+  <label>Size by <select id="size"><option value="gross">Box office</option><option value="real">Box office, inflation adjusted</option><option value="links">Worldwide fame</option><option value="mine">My rating</option></select></label>
+  <label id="rankwrap">Biggest groups by <select id="rank"><option value="n">Number of movies</option><option value="gross">Total box office</option><option value="mine">My average rating</option><option value="crit">Average critics score</option></select></label>
+  <button id="reset">Clear filters</button>
+</div>
+<main>
+  <section id="stage"><canvas id="c" tabindex="0" aria-label="Map of movies. Use the search box or the Biggest list to reach movies by keyboard."></canvas>
+    <div id="tip" hidden></div>
+    <div id="zoom"><button data-z="1.5" aria-label="Zoom in">+</button><button data-z="0.667" aria-label="Zoom out">−</button><button data-z="0" aria-label="Show everything">Fit</button><button id="more" hidden>Show more groups</button></div>
+    <p id="count" aria-live="polite"></p><p id="load">Loading the map…</p></section>
+  <section id="list" hidden></section>
+  <aside id="panel" hidden aria-label="Details"></aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
