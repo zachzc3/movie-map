@@ -99,3 +99,7 @@ details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;f
 .chain .ph,.chain img{flex:none;display:block;object-fit:cover}.chain .face .ph,.chain .face img{width:96px;height:96px;border-radius:50%;object-position:50% 15%}.chain .film .ph,.chain .film img{width:66px;height:96px;border-radius:5px}
 .rows button.r[data-step][aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600}
 @media(max-width:860px){nav button{font-size:14px}.chain{flex-direction:column}.chain button{width:100%;flex-direction:row;text-align:left;padding:4px}.chain .face .ph,.chain .face img{width:64px;height:64px}.chain .film .ph,.chain .film img{width:44px;height:64px;margin:0 10px}}
+#ringbox{position:relative;margin:18px auto 0;max-width:max(340px,84vh)}#rings{position:static;display:block;width:100%;height:auto;aspect-ratio:1;cursor:default;touch-action:pan-y}#rings.zoomed{cursor:grab;touch-action:none}#rings.hot{cursor:pointer}
+#ringtip{position:absolute;z-index:3;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 11px;font-size:14px;line-height:1.35;width:max-content;max-width:260px}#ringtip b{display:block}
+#ringzoom{position:absolute;left:0;bottom:0;display:flex;gap:4px}#ringzoom button{min-width:40px}.ringnote{margin:8px 0 0}
+@media(max-width:860px){#ringzoom{position:static;margin-top:8px}}

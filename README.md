@@ -5,7 +5,7 @@ A map of thousands of movies that you can regroup by almost anything.
 - **Map:** colour is the genre family and size is box office. Start from similar movies, or group by genre, director, actor, franchise, decade, subject, setting, time period, studio, writer, composer, source, award, country, critics score or your own rating. A movie appears in every group it belongs to. Click a movie for its poster, summary, cast, similar movies and the chain of actors and directors that links it to any other movie. Click a group, or search for a person, for everything they made.
 - **Timeline:** the same movies by year, one lane per genre family.
 - **Biggest:** rankings of movies, directors, actors, writers, composers, franchises and studios.
-- **Degrees:** six degrees of Kevin Bacon with any actor at the center. Shows the shortest chain of shared movies to anyone else, other chains just as short, how far every actor is, and who makes the best center. The filters apply here too.
+- **Degrees:** six degrees of Kevin Bacon with any actor at the center, drawn as rings with one ring per degree. Shows the shortest chain of shared movies to anyone else, other chains just as short, how far every actor is, and who makes the best center. The filters apply here too.
 - **For you:** load a Letterboxd or IMDb export, or rate movies on the site, to get suggestions, a ranked watchlist, your favorite directors and actors, and where you disagree with the critics. Files are read in the browser and never uploaded.
 
 The filters (genre, years, style, country, rated or not) apply to every view.

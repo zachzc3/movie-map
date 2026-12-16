@@ -40,7 +40,7 @@ function refilter(refit) {
   const top = Math.max(1e-9, ...A.map(val)); for (const a of A) a.r = 1.6 + 15 * Math.sqrt(val(a) / top);
   arrange(refit);
   $("count").textContent = grouped() ? `${plural(n, "movie")}, ${groups.length} of ${plural(groups.total, "group")}` : `${n.toLocaleString()} of ${plural(A.length, "movie")}`;
-  if (st.view === "charts") charts(); if (st.view === "you") forYou(); if (st.view === "deg") { dg.top = ""; degrees(); } draw();
+  if (st.view === "charts") charts(); if (st.view === "you") forYou(); if (st.view === "deg") { dg.top = ""; rg.lay = null; degrees(); } draw();
 }
 
 /* ---------- grouping: each group is a packed disc, and a movie appears in every group it belongs to ---------- */
@@ -408,11 +408,11 @@ function findActor(t) { const k = fold(t); if (!k) return null; const full = act
 function degrees(shuffle) {
   if (dg.from == null) dg.from = findActor("Kevin Bacon"); if (dg.from < 0) dg.from = actorList()[0].v;
   dgBy = Degrees.graph(A.filter(a => a.on)); const on = dgBy.has(dg.from), c = label(dg.from), poss = c + (c.endsWith("s") ? "’" : "’s"); dgSpread = Degrees.spread(dgBy, dg.from); hash(actorHash());
-  const { dist } = dgSpread, rings = []; for (const [p, d] of dist) if (d) (rings[d] ||= []).push(p); if (!rings[dg.step]) dg.step = 1;
+  const { dist } = dgSpread, rings = []; let found = null; for (const [p, d] of dist) if (d) (rings[d] ||= []).push(p); if (!rings[dg.step]) dg.step = 1;
   const far = rings.length - 1, most = Math.max(1, ...rings.map(x => x?.length || 0)), out = dgBy.size - dist.size; let res = "";
   if (on && dg.to != null) {
     const t = label(dg.to), w = dg.to === dg.from ? null : Degrees.chain(dgBy, dgSpread, dg.to, shuffle);
-    if (dg.to === dg.from) res = `<p class="big">That is the same person, so zero degrees.</p>`;
+    found = w; if (dg.to === dg.from) res = `<p class="big">That is the same person, so zero degrees.</p>`;
     else if (!w) res = `<p class="big">${dgBy.has(dg.to) ? `No chain links ${esc(c)} and ${esc(t)}.` : `${esc(t)} is not in any movie that matches the filters above.`}</p>`;
     else res = `<p class="big">${esc(t)} is ${plural(w.steps.length, "degree")} from ${esc(c)}.</p>
       <ol class="chain"><li><button class="face" data-g="cast:${dg.from}" data-t="${esc(P[dg.from])}"><i class="ph"></i><b>${esc(c)}</b></button></li>${w.steps.map(({ film: a, actor: p }) => `<li><button class="film" data-film="${a.i}" data-t="${esc(a.wiki || a.name)}"><i class="ph" style="--c:var(--f${a.fam})"></i><span>was in <b>${esc(a.name)}</b> (${a.year}) with</span></button></li><li><button class="face" data-g="cast:${p}" data-t="${esc(P[p])}"><i class="ph"></i><b>${esc(label(p))}</b></button></li>`).join("")}</ol>
@@ -421,14 +421,62 @@ function degrees(shuffle) {
   const ring = (rings[dg.step] || []).sort((a, b) => dgBy.get(b).length - dgBy.get(a).length);
   $("list").innerHTML = `<div class="in"><h2>Degrees of ${esc(c)}</h2><p class="note">Put any actor at the center, then pick someone else to see how few shared movies it takes to link them. The filters above apply, so you can allow only the 1980s, only horror, or only movies you rated.</p>
   <div class="pair"><label>Center <input id="dgfrom" list="dgnames" value="${esc(c)}" autocomplete="off"></label><button id="dgswap" ${dg.to == null ? "disabled" : ""}>Swap</button><label>Link to <input id="dgto" list="dgnames" value="${esc(label(dg.to))}" placeholder="Any actor" autocomplete="off"></label><button id="dgrand">Random actor</button></div><datalist id="dgnames"></datalist>
+  ${on && far > 0 ? `<div id="ringbox"><canvas id="rings" aria-label="Rings around ${esc(c)}, one for each degree of separation. The lists below hold the same people."></canvas><div id="ringtip" hidden></div><div id="ringzoom"><button data-rz="1.6" aria-label="Zoom in">+</button><button data-rz="0.625" aria-label="Zoom out">−</button><button data-rz="0">Fit</button></div></div><p class="note ringnote">Each dot is an actor, bigger with more movies and colored by the kind they make most. Choose one to light up the chain. Zoom in and drag to read more names.</p>` : ""}
   <div id="dgres" aria-live="polite">${dg.miss ? `<p class="big">No actor called ${esc(dg.miss)} is on this map.</p>` : on ? res : `<p class="big">${esc(c)} is not in any movie that matches the filters above.</p>`}</div>
   ${on && far > 0 ? `<h3>How far everyone is from ${esc(c)}</h3><p class="note">${esc(poss)} average is ${Degrees.average(dist).toFixed(2)} degrees over ${plural(dist.size - 1, "actor")}.${out ? ` ${plural(out, "actor")} cannot be reached.` : ""} Choose a row to see who is there.</p>
   <ul class="rows">${rings.map((x, d) => x ? `<li><button class="r" data-step="${d}" aria-pressed="${d === dg.step}"><span class="n">${plural(d, "degree")}${bar(x.length / most, 5)}</span><span class="v">${plural(x.length, "actor")}</span></button></li>` : "").join("")}</ul>
   <h3>${dg.step === 1 ? `Shared a movie with ${esc(c)}` : `${dg.step} degrees away`}</h3><div class="tags">${ring.slice(0, 40).map(p => `<button data-to="${p}">${esc(label(p))}</button>`).join("")}</div>${ring.length > 40 ? `<p class="sub">The 40 with the most movies, out of ${ring.length.toLocaleString()}.</p>` : ""}` : ""}
   <h3>Who makes the best center?</h3><div id="dgtop">${dg.top || `<p class="note">Compares the 200 actors with the most movies by how few steps it takes them to reach everyone else.</p><button id="dgrank">Rank them</button>`}</div>
   <p class="note">Counts the main cast that Wikipedia lists for the ${A.filter(a => a.on).length.toLocaleString()} movies shown, including voice roles. Small parts are left out, so some numbers are higher than in the full game. ${about()}</p></div>`;
-  faces();
+  faces(); ringShow(found);
 }
+/* the circle: center actor in the middle, one ring per degree */
+const rg = { for: null, lay: null, z: 1, x: 0, y: 0, hot: null, path: null, t0: 0, raf: 0, size: 0 };
+const famOf = p => (rg.fam ||= new Map()).get(p) ?? (rg.fam.set(p, mode(filmsOf(p).filter(i => A[i].cast.includes(p)).map(i => A[i].fam))[0][0]), rg.fam.get(p));
+const ringDraw = () => { if (!rg.raf) rg.raf = requestAnimationFrame(ringPaint); };
+function ringShow(found) {
+  const c = $("rings"); if (!c) return; if (rg.for !== dg.from || !rg.lay) { rg.lay = Degrees.rings(dgBy, dgSpread); rg.for = dg.from; Object.assign(rg, { z: 1, x: 0, y: 0, t0: calm.matches ? 0 : performance.now() }); }
+  rg.hot = null; rg.path = found ? [{ p: dg.from }, ...found.steps.map(s => ({ p: s.actor, a: s.film }))] : null; c.classList.toggle("zoomed", rg.z > 1); new ResizeObserver((_, o) => c.isConnected ? ringPaint() : o.disconnect()).observe(c); ringDraw();
+}
+const trail = p => { const l = []; for (let q = p; q !== dg.from; q = rg.lay.back.get(q).q) l.unshift({ p: q, a: rg.lay.back.get(q).a }); return [{ p: dg.from }, ...l]; };
+function ringPaint() {
+  rg.raf = 0; const c = $("rings"); if (!c || !rg.lay) return; const w = c.clientWidth, dpr = devicePixelRatio || 1; if (!w) return; if (c.width !== Math.round(w * dpr)) c.width = c.height = Math.round(w * dpr); rg.size = w;
+  const g = c.getContext("2d"), t = rg.t0 ? Math.min(1, (performance.now() - rg.t0) / 700) : 1, grow = 1 - (1 - t) ** 3, R = (w / 2 - 6) * rg.z * grow, cx = w / 2 + rg.x, cy = w / 2 + rg.y, { spot, bands } = rg.lay, path = rg.hot != null ? trail(rg.hot) : rg.path, lit = path && new Set(path.map(s => s.p));
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, w);
+  for (const b of [...bands].reverse()) { g.fillStyle = b.d % 2 ? col.card : col.bg; g.beginPath(); g.arc(cx, cy, b.r1 * R, 0, 7); g.fill(); g.strokeStyle = col.line; g.lineWidth = 1; g.stroke(); }
+  g.fillStyle = col.bg; g.beginPath(); g.arc(cx, cy, bands[0].r0 * R, 0, 7); g.fill(); const seen = [];
+  for (const s of spot.values()) {
+    if (!s.d) continue; s.sx = cx + s.x * R; s.sy = cy + s.y * R; s.sr = Math.max(.8, s.r * R); if (s.sx < -s.sr || s.sx > w + s.sr || s.sy < -s.sr || s.sy > w + s.sr) continue; seen.push(s);
+    g.globalAlpha = lit ? .22 : 1; g.fillStyle = col.f[famOf(s.p)]; g.beginPath(); g.arc(s.sx, s.sy, s.sr, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1; const me = spot.get(dg.from); me.sx = cx; me.sy = cy; me.sr = me.r * R;
+  if (path) { g.strokeStyle = col.ink; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); path.forEach((s, i) => { const o = spot.get(s.p); i ? g.lineTo(o.sx, o.sy) : g.moveTo(o.sx, o.sy); }); g.stroke(); for (const s of path.slice(1)) { const o = spot.get(s.p), q = Math.max(6, o.sr); g.fillStyle = col.f[famOf(s.p)]; g.beginPath(); g.arc(o.sx, o.sy, q, 0, 7); g.fill(); g.strokeStyle = col.ink; g.lineWidth = 2; g.stroke(); } }
+  g.fillStyle = col.ink; g.beginPath(); g.arc(cx, cy, Math.max(6, me.sr), 0, 7); g.fill();
+  if (t < 1) return ringDraw(); g.textAlign = "center"; g.textBaseline = "middle"; const boxes = [];
+  const put = (s, x, y, px, wt, force, ink = col.ink) => { g.font = `${wt} ${px}px Archivo, system-ui, sans-serif`; const m = g.measureText(s).width / 2 + 3; if (force) x = Math.max(m, Math.min(w - m, x)); const b = [x - m, y - px * .62, x + m, y + px * .62]; if (!force && (b[0] < 0 || b[2] > w || boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]))) return; boxes.push(b); g.strokeStyle = col.bg; g.lineWidth = 4; g.lineJoin = "round"; g.strokeText(s, x, y); g.fillStyle = ink; g.fillText(s, x, y); };
+  const hub = Math.max(6, me.sr); boxes.push([cx - hub, cy - hub, cx + hub, cy + hub]); put(label(dg.from), cx, cy + Math.max(6, me.sr) + 11, 15, 800, true); if (path) for (const s of path.slice(1)) { // the first side with room, or above if there is none
+    const o = spot.get(s.p), t = label(s.p), q = Math.max(6, o.sr); g.font = "800 14px Archivo, system-ui, sans-serif"; const h = g.measureText(t).width / 2 + q + 7, up = o.sy < cy ? -1 : 1, n = boxes.length;
+    for (const [x, y] of [[0, up * (q + 11)], [0, -up * (q + 11)], [h, 0], [-h, 0]]) { put(t, o.sx + x, o.sy + y, 14, 800, false); if (boxes.length > n) break; } if (boxes.length === n) put(t, o.sx, o.sy - q - 11, 14, 800, true);
+  }
+  for (const b of bands) { const h = (b.r1 - b.r0) * R; if (h > 8) put(h < 15 || w < 500 ? String(b.d) : plural(b.d, "degree"), cx, cy - (b.r0 + b.r1) / 2 * R, h < 15 ? 11 : 13, 800, false, col.mute); }
+  if (!path) { const fame = s => dgBy.get(s.p).length * (1 + 1 / s.d); seen.sort((a, b) => fame(b) - fame(a)); let left = Math.round((w < 500 ? 14 : 40) * Math.min(5, rg.z)); for (const s of seen.slice(0, 1500)) { if (left <= 0) break; const n = boxes.length; put(label(s.p), s.sx, s.sy + s.sr + 8, 12, 500); if (boxes.length > n) left--; } }
+}
+const ringAt = e => { const b = $("rings").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, reach = e.pointerType === "touch" ? 14 : 6; let best = null, bd = reach; if (rg.lay) for (const s of rg.lay.spot.values()) { if (!s.d || s.sx == null) continue; const d = Math.hypot(s.sx - x, s.sy - y) - s.sr; if (d < bd) { bd = d; best = s.p; } } return { p: best, x, y }; };
+function ringZoom(f) { if (!f) Object.assign(rg, { z: 1, x: 0, y: 0 }); else { const z = Math.max(1, Math.min(12, rg.z * f)), k = z / rg.z; rg.x *= k; rg.y *= k; rg.z = z; ringKeep(); } $("rings").classList.toggle("zoomed", rg.z > 1); ringDraw(); }
+const ringKeep = () => { const m = rg.size / 2 * (rg.z - 1); rg.x = Math.max(-m, Math.min(m, rg.x)); rg.y = Math.max(-m, Math.min(m, rg.y)); };
+let ringDrag = null;
+$("list").addEventListener("pointerdown", e => { if (e.target.id !== "rings") return; ringDrag = { x: e.clientX, y: e.clientY, far: 0 }; if (rg.z > 1) e.target.setPointerCapture(e.pointerId); });
+$("list").addEventListener("pointermove", e => {
+  if (e.target.id !== "rings") return; const tip = $("ringtip");
+  if (ringDrag && e.buttons) { const dx = e.clientX - ringDrag.x, dy = e.clientY - ringDrag.y; ringDrag.x = e.clientX; ringDrag.y = e.clientY; ringDrag.far += Math.abs(dx) + Math.abs(dy); if (rg.z > 1) { rg.x += dx; rg.y += dy; ringKeep(); tip.hidden = true; ringDraw(); } return; }
+  if (e.pointerType === "touch") return; const { p, x, y } = ringAt(e); e.target.classList.toggle("hot", p != null); tip.hidden = p == null;
+  if (p != null) { const l = trail(p); tip.innerHTML = `<b>${esc(label(p))}</b>${plural(l.length - 1, "degree")}, ${plural(dgBy.get(p).length, "movie")}<br>${l.slice(1).map((s, i) => `${esc(s.a.name)} with ${esc(label(l[i].p))}`).reverse().join("<br>")}`; tip.style.left = Math.max(0, Math.min(x + 14, rg.size - 262)) + "px"; tip.style.top = y + 16 + "px"; }
+  if (p !== rg.hot) { rg.hot = p; ringDraw(); }
+});
+$("list").addEventListener("pointerup", e => { if (e.target.id !== "rings" || !ringDrag) return; const far = ringDrag.far; ringDrag = null; if (far > 8) return; const { p } = ringAt(e); if (p == null) { if (dg.to == null) return; dg.to = null; } else dg.to = p; dg.miss = ""; const y = $("list").scrollTop; degrees(); $("list").scrollTop = y; });
+$("list").addEventListener("pointercancel", () => { ringDrag = null; });
+$("list").addEventListener("pointerout", e => { if (e.target.id === "rings" && rg.hot != null) { rg.hot = null; $("ringtip").hidden = true; ringDraw(); } });
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => setTimeout(ringDraw, 50)); document.fonts?.ready.then(ringDraw);
 async function faces() { // photos and posters for the chain, live from Wikipedia
   const els = [...document.querySelectorAll(".chain [data-t]")], run = ++dg.run; if (!els.length) return;
   try {
@@ -449,7 +497,7 @@ $("list").addEventListener("change", e => {
   if (v === -1) dg.miss = t; else if (v == null) { if (w === "to") dg.to = null; } else { dg[w] = v; if (w === "from") dg.step = 1; } degrees(); $(w === "from" ? "dgfrom" : "dgto").focus();
 });
 $("list").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b || st.view !== "deg") return; const d = b.dataset; if (b.id === "dgmore") return degrees(true); if (b.id === "dgrank") return void rankCenters(); if (d.film) return select(+d.film);
+  const b = e.target.closest("button"); if (!b || st.view !== "deg") return; const d = b.dataset; if (d.rz) return ringZoom(+d.rz); if (b.id === "dgmore") return degrees(true); if (b.id === "dgrank") return void rankCenters(); if (d.film) return select(+d.film);
   const up = () => $("list").scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); dg.miss = "";
   if (b.id === "dgswap") { [dg.from, dg.to] = [dg.to, dg.from]; dg.step = 1; degrees(); } else if (b.id === "dgrand") { const l = [...dgBy].filter(([p, f]) => f.length > 2 && p !== dg.from && p !== dg.to); if (l.length) { dg.to = l[Math.floor(Math.random() * l.length)][0]; degrees(); } }
   else if (d.step) { const y = $("list").scrollTop; dg.step = +d.step; degrees(); $("list").scrollTop = y; } else if (d.to) { dg.to = +d.to; degrees(); up(); } else if (d.center) { dg.from = +d.center; dg.step = 1; degrees(); up(); }
