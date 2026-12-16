@@ -40,7 +40,7 @@ function refilter(refit) {
   const top = Math.max(1e-9, ...A.map(val)); for (const a of A) a.r = 1.6 + 15 * Math.sqrt(val(a) / top);
   arrange(refit);
   $("count").textContent = grouped() ? `${plural(n, "movie")}, ${groups.length} of ${plural(groups.total, "group")}` : `${n.toLocaleString()} of ${plural(A.length, "movie")}`;
-  if (st.view === "charts") charts(); if (st.view === "you") forYou(); draw();
+  if (st.view === "charts") charts(); if (st.view === "you") forYou(); if (st.view === "deg") { dg.top = ""; degrees(); } draw();
 }
 
 /* ---------- grouping: each group is a packed disc, and a movie appears in every group it belongs to ---------- */
@@ -238,7 +238,7 @@ const grow = (k, v, small, r, f, c = 8) => `<li><button class="r" data-g="${k}:$
 const links = (k, l) => l.map(v => `<button class="lk" data-g="${k}:${v}">${esc(nameOf(k, v))}</button>`).join(", ");
 const mode = l => { const c = new Map(); for (const x of l) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); };
 const hash = h => history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
-function close() { if (st.sel < 0 && !st.grp) return; st.sel = -1; st.grp = null; $("panel").hidden = true; hash(st.by === "similar" ? "" : "by=" + st.by); measure(); draw(); }
+function close() { if (st.sel < 0 && !st.grp) return; st.sel = -1; st.grp = null; $("panel").hidden = true; hash(st.view === "deg" ? actorHash() : grouped() ? "by=" + st.by : ""); measure(); draw(); }
 function go(i) { if (st.view !== "map" && st.view !== "time") view("map"); select(i); centre(i); }
 function centre(i) {
   measure(); const n = list().filter(n => n.a.i === i), v = cam[st.view]; if (!v) return;
@@ -283,7 +283,7 @@ function openGroup(k, v, move = true) {
   p.innerHTML = `<div class="top plain"><div><h2>${esc(nameOf(k, v))}</h2><p class="sub">${isP ? Object.keys(ROLE).map(r => [ROLE[r], f.filter(a => a[r].includes(v)).length]).filter(x => x[1]).map(([n, c]) => `${n} of ${c}`).join(", ") : `${BY[k][1]}, ${plural(f.length, "movie")}`}</p></div><button id="x" aria-label="Close">✕</button></div>
   <dl><div><dt>Total box office</dt><dd>${usd(f.reduce((s, a) => s + (a.gross || 0), 0) || null)}</dd></div><div><dt>Average Tomatometer</dt><dd>${rt.length ? Math.round(avg(rt)) + "%" : "n/a"}</dd></div><div><dt>My average</dt><dd>${rs.length ? one(avg(rs)) : "n/a"}</dd></div></dl>
   ${rs.length ? `<p class="sub">You have rated ${rs.length} of ${f.length}.</p>` : ""}
-  <div class="acts">${on ? "" : '<button id="onmap">Show on the map</button>'}${isP ? `<a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/${encodeURIComponent(P[v].replace(/ /g, "_"))}">Wikipedia</a>` : ""}</div>
+  <div class="acts">${on ? "" : '<button id="onmap">Show on the map</button>'}${isP && f.some(a => a.cast.includes(v)) ? '<button id="todeg">Degrees of separation</button>' : ""}${isP ? `<a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/${encodeURIComponent(P[v].replace(/ /g, "_"))}">Wikipedia</a>` : ""}</div>
   <div class="two"><label>Sort movies by <select id="gsort"><option value="year">Newest</option><option value="gross">Box office</option><option value="rt">Tomatometer</option><option value="mine">My rating</option></select></label></div><ul class="rows" id="films"></ul>
   ${mates.length ? `<h3>Works with most</h3><ul class="rows">${mates.map(([x, c]) => grow(roleOf(x), x, "", plural(c, "movie"))).join("")}</ul>` : ""}${isP ? "" : tops("Directors who come up most", "dir") + tops("Actors who come up most", "cast")}`;
   const fill = s => {
@@ -299,6 +299,7 @@ $("panel").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.id === "x") close(); else if (b.dataset.a) go(+b.dataset.a); else if (b.dataset.g) jump(b.dataset.g);
   else if (b.id === "onmap") { const { k, v } = st.grp; if (st.view !== "map") view("map"); setBy(k, v); }
+  else if (b.id === "todeg") { dg.from = st.grp.v; dg.to = null; dg.step = 1; view("deg"); }
   else if (b.id === "wl") { const a = A[st.sel]; mine.get(a.q)?.w ? mine.delete(a.q) : mine.set(a.q, { r: null, w: 1 }); save(); refilter(); select(a.i); }
 });
 let byPerson; const filmsOf = p => { if (!byPerson) { byPerson = new Map(); for (const a of A) for (const x of new Set([...a.cast, ...a.dir])) { if (!byPerson.has(x)) byPerson.set(x, []); byPerson.get(x).push(a.i); } } return byPerson.get(p) || []; };
@@ -397,6 +398,63 @@ $("list").addEventListener("click", e => {
   else if (b.id === "wipe" && confirm("Remove all your ratings and your watchlist from this browser?")) { mine.clear(); save(); refilter(); }
 });
 
+/* ---------- degrees of any actor ---------- */
+const dg = { from: null, to: null, step: 1, run: 0, top: "" }; let dgBy, dgSpread;
+const actorHash = () => dg.from == null ? "" : `degrees=${encodeURIComponent(P[dg.from])}${dg.to == null ? "" : "&to=" + encodeURIComponent(P[dg.to])}`;
+let actors; const actorList = () => actors ||= [...collect("cast", A)].map(([v, l]) => ({ v, n: l.length, key: fold(person(P[v])) })).sort((a, b) => b.n - a.n);
+const twins = v => actorList().some(x => x.v !== v && x.key === fold(person(P[v])));
+const label = v => v == null ? "" : twins(v) ? P[v] : person(P[v]);
+function findActor(t) { const k = fold(t); if (!k) return null; const full = actorList().find(x => fold(P[x.v]) === k), l = actorList(); return (full || l.find(x => x.key === k) || l.find(x => x.key.startsWith(k)) || l.find(x => x.key.includes(k)))?.v ?? -1; }
+function degrees(shuffle) {
+  if (dg.from == null) dg.from = findActor("Kevin Bacon"); if (dg.from < 0) dg.from = actorList()[0].v;
+  dgBy = Degrees.graph(A.filter(a => a.on)); const on = dgBy.has(dg.from), c = label(dg.from), poss = c + (c.endsWith("s") ? "’" : "’s"); dgSpread = Degrees.spread(dgBy, dg.from); hash(actorHash());
+  const { dist } = dgSpread, rings = []; for (const [p, d] of dist) if (d) (rings[d] ||= []).push(p); if (!rings[dg.step]) dg.step = 1;
+  const far = rings.length - 1, most = Math.max(1, ...rings.map(x => x?.length || 0)), out = dgBy.size - dist.size; let res = "";
+  if (on && dg.to != null) {
+    const t = label(dg.to), w = dg.to === dg.from ? null : Degrees.chain(dgBy, dgSpread, dg.to, shuffle);
+    if (dg.to === dg.from) res = `<p class="big">That is the same person, so zero degrees.</p>`;
+    else if (!w) res = `<p class="big">${dgBy.has(dg.to) ? `No chain links ${esc(c)} and ${esc(t)}.` : `${esc(t)} is not in any movie that matches the filters above.`}</p>`;
+    else res = `<p class="big">${esc(t)} is ${plural(w.steps.length, "degree")} from ${esc(c)}.</p>
+      <ol class="chain"><li><button class="face" data-g="cast:${dg.from}" data-t="${esc(P[dg.from])}"><i class="ph"></i><b>${esc(c)}</b></button></li>${w.steps.map(({ film: a, actor: p }) => `<li><button class="film" data-film="${a.i}" data-t="${esc(a.wiki || a.name)}"><i class="ph" style="--c:var(--f${a.fam})"></i><span>was in <b>${esc(a.name)}</b> (${a.year}) with</span></button></li><li><button class="face" data-g="cast:${p}" data-t="${esc(P[p])}"><i class="ph"></i><b>${esc(label(p))}</b></button></li>`).join("")}</ol>
+      ${w.n > 1 ? `<div class="two"><button id="dgmore">Show another chain</button><span class="sub">One of ${w.n.toLocaleString()} equally short chains.</span></div>` : '<p class="sub">This is the only chain this short.</p>'}`;
+  }
+  const ring = (rings[dg.step] || []).sort((a, b) => dgBy.get(b).length - dgBy.get(a).length);
+  $("list").innerHTML = `<div class="in"><h2>Degrees of ${esc(c)}</h2><p class="note">Put any actor at the center, then pick someone else to see how few shared movies it takes to link them. The filters above apply, so you can allow only the 1980s, only horror, or only movies you rated.</p>
+  <div class="pair"><label>Center <input id="dgfrom" list="dgnames" value="${esc(c)}" autocomplete="off"></label><button id="dgswap" ${dg.to == null ? "disabled" : ""}>Swap</button><label>Link to <input id="dgto" list="dgnames" value="${esc(label(dg.to))}" placeholder="Any actor" autocomplete="off"></label><button id="dgrand">Random actor</button></div><datalist id="dgnames"></datalist>
+  <div id="dgres" aria-live="polite">${dg.miss ? `<p class="big">No actor called ${esc(dg.miss)} is on this map.</p>` : on ? res : `<p class="big">${esc(c)} is not in any movie that matches the filters above.</p>`}</div>
+  ${on && far > 0 ? `<h3>How far everyone is from ${esc(c)}</h3><p class="note">${esc(poss)} average is ${Degrees.average(dist).toFixed(2)} degrees over ${plural(dist.size - 1, "actor")}.${out ? ` ${plural(out, "actor")} cannot be reached.` : ""} Choose a row to see who is there.</p>
+  <ul class="rows">${rings.map((x, d) => x ? `<li><button class="r" data-step="${d}" aria-pressed="${d === dg.step}"><span class="n">${plural(d, "degree")}${bar(x.length / most, 5)}</span><span class="v">${plural(x.length, "actor")}</span></button></li>` : "").join("")}</ul>
+  <h3>${dg.step === 1 ? `Shared a movie with ${esc(c)}` : `${dg.step} degrees away`}</h3><div class="tags">${ring.slice(0, 40).map(p => `<button data-to="${p}">${esc(label(p))}</button>`).join("")}</div>${ring.length > 40 ? `<p class="sub">The 40 with the most movies, out of ${ring.length.toLocaleString()}.</p>` : ""}` : ""}
+  <h3>Who makes the best center?</h3><div id="dgtop">${dg.top || `<p class="note">Compares the 200 actors with the most movies by how few steps it takes them to reach everyone else.</p><button id="dgrank">Rank them</button>`}</div>
+  <p class="note">Counts the main cast that Wikipedia lists for the ${A.filter(a => a.on).length.toLocaleString()} movies shown, including voice roles. Small parts are left out, so some numbers are higher than in the full game. ${about()}</p></div>`;
+  faces();
+}
+async function faces() { // photos and posters for the chain, live from Wikipedia
+  const els = [...document.querySelectorAll(".chain [data-t]")], run = ++dg.run; if (!els.length) return;
+  try {
+    const q = new URLSearchParams({ action: "query", format: "json", formatversion: 2, origin: "*", redirects: 1, prop: "pageimages", piprop: "thumbnail", pithumbsize: 200, pilimit: 50, pilicense: "any", titles: [...new Set(els.map(e => e.dataset.t))].slice(0, 50).join("|") });
+    const r = (await (await fetch("https://en.wikipedia.org/w/api.php?" + q)).json()).query, to = new Map([...(r.normalized || []), ...(r.redirects || [])].map(x => [x.from, x.to])), pic = new Map(r.pages.map(p => [p.title, p.thumbnail?.source])); if (run !== dg.run) return;
+    for (const e of els) { let t = e.dataset.t; for (let n = 0; n < 3 && to.has(t); n++) t = to.get(t); const s = pic.get(t); if (!s) continue; const im = new Image(); im.alt = ""; im.onload = () => e.querySelector(".ph")?.replaceWith(im); im.src = s; }
+  } catch { /* pictures are extras */ }
+}
+async function rankCenters() {
+  const box = $("dgtop"), by = dgBy; box.innerHTML = '<p class="sub">Working it out…</p>'; await new Promise(r => setTimeout(r, 30));
+  const l = [...by].sort((a, b) => b[1].length - a[1].length).slice(0, 200).map(([p, f]) => { const { dist } = Degrees.spread(by, p); return { p, n: f.length, size: dist.size, s: Degrees.average(dist) }; }), big = Math.max(...l.map(x => x.size));
+  if (by !== dgBy || !$("dgtop")) return; const ok = l.filter(x => x.size > big / 2).sort((a, b) => a.s - b.s), at = ok.findIndex(x => x.p === dg.from), li = (x, i) => `<li><button class="r" data-center="${x.p}"><span class="n">${esc(label(x.p))}<small>${i + 1}. ${plural(x.n, "movie")}</small></span><span class="v">${x.s.toFixed(2)} average</span></button></li>`;
+  dg.top = `<p class="note">Average degrees to every other actor, lowest first. Choose one to put them at the center.</p><ul class="rows">${ok.slice(0, 25).map(li).join("")}${at >= 25 ? li(ok[at], at) : ""}</ul>`; $("dgtop").innerHTML = dg.top;
+}
+$("list").addEventListener("input", e => { if (e.target.id !== "dgfrom" && e.target.id !== "dgto") return; const k = fold(e.target.value); $("dgnames").innerHTML = k ? actorList().filter(x => x.key.includes(k)).sort((a, b) => b.key.startsWith(k) - a.key.startsWith(k) || b.n - a.n).slice(0, 12).map(x => `<option value="${esc(label(x.v))}">`).join("") : ""; });
+$("list").addEventListener("change", e => {
+  const w = e.target.id === "dgfrom" ? "from" : e.target.id === "dgto" ? "to" : ""; if (!w) return; const t = e.target.value.trim(), v = findActor(t); dg.miss = "";
+  if (v === -1) dg.miss = t; else if (v == null) { if (w === "to") dg.to = null; } else { dg[w] = v; if (w === "from") dg.step = 1; } degrees(); $(w === "from" ? "dgfrom" : "dgto").focus();
+});
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || st.view !== "deg") return; const d = b.dataset; if (b.id === "dgmore") return degrees(true); if (b.id === "dgrank") return void rankCenters(); if (d.film) return select(+d.film);
+  const up = () => $("list").scrollTo({ top: 0, behavior: calm.matches ? "auto" : "smooth" }); dg.miss = "";
+  if (b.id === "dgswap") { [dg.from, dg.to] = [dg.to, dg.from]; dg.step = 1; degrees(); } else if (b.id === "dgrand") { const l = [...dgBy].filter(([p, f]) => f.length > 2 && p !== dg.from && p !== dg.to); if (l.length) { dg.to = l[Math.floor(Math.random() * l.length)][0]; degrees(); } }
+  else if (d.step) { const y = $("list").scrollTop; dg.step = +d.step; degrees(); $("list").scrollTop = y; } else if (d.to) { dg.to = +d.to; degrees(); up(); } else if (d.center) { dg.from = +d.center; dg.step = 1; degrees(); up(); }
+});
+
 /* ---------- controls ---------- */
 function measure() { // keeps the middle of the map in the middle when the stage changes size
   const b = $("stage").getBoundingClientRect(); if (!b.width) return; const dpr = devicePixelRatio || 1; if (W === b.width && H === b.height && cv.width === Math.round(b.width * dpr)) return;
@@ -408,7 +466,7 @@ function byUI() {
 }
 function view(v) {
   st.view = v; const canvas = v === "map" || v === "time"; $("stage").hidden = !canvas; $("list").hidden = canvas; $("panel").hidden = true; st.sel = -1; st.grp = null; byUI();
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); hash(v === "map" && st.by !== "similar" ? "by=" + st.by : ""); measure(); refilter(); if (!canvas) { $("list").scrollTop = 0; return; }
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); hash(grouped() ? "by=" + st.by : ""); measure(); refilter(); if (!canvas) { $("list").scrollTop = 0; return; }
   if (!cam[v]) fit(); cam.base = cam[v].fit; draw();
 }
 function setBy(k, v) {
@@ -467,7 +525,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { theme(); draw(); }); document.fonts?.ready.then(draw);
   const fromHash = () => {
     const h = location.hash.slice(1), n = h.indexOf("="); if (!h) return; if (n < 0) { const i = A.findIndex(a => a.q === h); if (i >= 0 && i !== st.sel) go(i); return; }
-    const k = h.slice(0, n); let t = h.slice(n + 1); try { t = decodeURIComponent(t); } catch { return; } if (k === "by") { if (BY[t] && t !== st.by) setBy(t); return; } if (!BY[k] || k === "similar") return;
+    const k = h.slice(0, n); let t = h.slice(n + 1); if (k === "degrees") { const u = new URLSearchParams(h), i = s => s ? P.indexOf(s) : -1, f = i(u.get("degrees")), o = i(u.get("to")); if (f >= 0) { dg.from = f; dg.to = o < 0 ? null : o; view("deg"); } return; } try { t = decodeURIComponent(t); } catch { return; } if (k === "by") { if (BY[t] && t !== st.by) setBy(t); return; } if (!BY[k] || k === "similar") return;
     const v = BY[k][2] ? D.names[BY[k][2]].indexOf(t) : parseInt(t, 10); if (v >= 0) setBy(k, v);
   };
   addEventListener("hashchange", fromHash); fromHash();

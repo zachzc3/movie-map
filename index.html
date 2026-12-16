@@ -14,7 +14,7 @@
 <header>
   <h1>Movie Map</h1>
   <nav aria-label="Views">
-    <button data-v="map" aria-pressed="true">Map</button><button data-v="time" aria-pressed="false">Timeline</button><button data-v="charts" aria-pressed="false">Biggest</button><button data-v="you" aria-pressed="false">For you</button>
+    <button data-v="map" aria-pressed="true">Map</button><button data-v="time" aria-pressed="false">Timeline</button><button data-v="charts" aria-pressed="false">Biggest</button><button data-v="deg" aria-pressed="false">Degrees</button><button data-v="you" aria-pressed="false">For you</button>
   </nav>
   <div class="find"><input id="q" type="search" placeholder="Find a movie, person or subject" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Find a movie, person or subject"><ul id="hits" role="listbox" hidden></ul></div>
   <button id="lucky">Surprise me</button>
@@ -39,6 +39,7 @@
   <section id="list" hidden></section>
   <aside id="panel" hidden aria-label="Details"></aside>
 </main>
+<script src="degrees.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
