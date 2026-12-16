@@ -17,5 +17,8 @@ The filters (genre, years, style, country, rated or not) apply to every view.
 
 Similarity is worked out from what two movies share (people, franchise, style, subject, setting, source and other categories), with rarer things counting for more. It does not use viewing data.
 
+## Publishing
+Raise the `?v=` number on the script and style links in `index.html` whenever those files change, so browsers do not mix old and new copies.
+
 ## Rebuild
 `build/fetch.py [ratings.xlsm]`, then `build/build.py [ratings.xlsm]`. Needs `numpy`, `scipy`, `igraph` and `openpyxl`. Wikipedia allows about ten calls a minute without a login, so the first fetch takes around twenty minutes; it can be stopped and run again. The workbook is optional: it makes sure your own movies are on the map and writes `mine.json`, a private file that is not committed and marks your ratings when you run the site locally.
