@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script defer src="/projects.js" data-project="Mv"></script>
 </head>
 <body>
@@ -22,6 +22,7 @@
   <button id="ftoggle" aria-expanded="false" aria-controls="filters">Filters</button>
 </header>
 <div id="groupbar"><span id="gl">Group by</span><div id="by" role="group" aria-labelledby="gl"></div></div>
+<div id="timebar" hidden><span id="tl">Timeline</span><div id="tmode" role="group" aria-labelledby="tl"><button data-tm="lanes" aria-pressed="true">By genre lane</button><button data-tm="all" aria-pressed="false">All together</button><button data-tm="share" aria-pressed="false">Genre popularity</button></div></div>
 <div id="filters">
   <div id="fams" role="group" aria-label="Genres"></div>
   <label>Released <input id="y0" type="number" inputmode="numeric" aria-label="From year"> to <input id="y1" type="number" inputmode="numeric" aria-label="To year"></label>
@@ -40,7 +41,7 @@
   <section id="list" hidden></section>
   <aside id="panel" hidden aria-label="Details"></aside>
 </main>
-<script src="degrees.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="degrees.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

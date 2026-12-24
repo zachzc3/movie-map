@@ -17,8 +17,8 @@ const BY = {
 };
 const ROLE = { dir: "Director", cast: "Actor", writer: "Writer", music: "Composer", dp: "Cinematographer" };
 const cv = $("c"), ctx = cv.getContext("2d");
-const st = { view: "map", by: "similar", fams: new Set(FAMS.keys()), y0: null, y1: null, genre: "", country: "", seen: "", size: "gross", rank: "n", top: 36, sel: -1, hover: -1, grp: null, who: "films", chart: "gross", tab: "recs", taste: "dir" };
-let D, A, P, cam = { map: null, time: null }, groups = [], nodes = [], laneH = 1, W = 0, H = 0, col = {}, raf = 0, yLo = 1920, yHi, anim = 0, index, model = null;
+const st = { view: "map", by: "similar", tmode: "lanes", tmetric: "share", tsmooth: 5, tfoc: -1, fams: new Set(FAMS.keys()), y0: null, y1: null, genre: "", country: "", seen: "", size: "gross", rank: "n", top: 36, sel: -1, hover: -1, grp: null, who: "films", chart: "gross", tab: "recs", taste: "dir" };
+let D, A, P, cam = { map: null, time: null }, groups = [], nodes = [], laneH = 1, laneMids = [], allH = 1, W = 0, H = 0, col = {}, raf = 0, yLo = 1920, yHi, anim = 0, index, model = null;
 let mine = new Map(), own = false; // id -> { r: rating out of 10, w: on the watchlist }
 try { const m = localStorage.movieMine; if (m) { mine = new Map(JSON.parse(m)); own = true; } } catch { /* storage unavailable */ }
 const save = () => { own = true; model = null; try { localStorage.movieMine = JSON.stringify([...mine]); } catch { /* storage unavailable */ } };
@@ -39,8 +39,9 @@ function refilter(refit) {
   let n = 0; for (const a of A) n += a.on = passes(a);
   const top = Math.max(1e-9, ...A.map(val)); for (const a of A) a.r = 1.6 + 15 * Math.sqrt(val(a) / top);
   arrange(refit);
+  if (st.view === "time" && st.tmode === "all") allTimeline();
   $("count").textContent = grouped() ? `${plural(n, "movie")}, ${groups.length} of ${plural(groups.total, "group")}` : `${n.toLocaleString()} of ${plural(A.length, "movie")}`;
-  if (st.view === "charts") charts(); if (st.view === "you") forYou(); if (st.view === "deg") { dg.top = ""; rg.lay = null; degrees(); } draw();
+  if (st.view === "charts") charts(); if (st.view === "you") forYou(); if (st.view === "deg") { dg.top = ""; rg.lay = null; degrees(); } if (st.view === "time" && st.tmode === "share") genreShare(); draw();
 }
 
 /* ---------- grouping: each group is a packed disc, and a movie appears in every group it belongs to ---------- */
@@ -111,18 +112,28 @@ function theme() {
   const g = v => { p.style.color = `var(--${v})`; return getComputedStyle(p).color; };
   col = { bg: g("bg"), ink: g("ink"), mute: g("mute"), dim: g("dim"), line: g("line"), card: g("card"), f: FAMS.map((_, i) => g("f" + i)) }; p.remove();
 }
-const list = () => st.view === "time" ? A.filter(a => a.year >= yLo).map(a => ({ a, x: a.tx, y: a.ty })) : nodes;
+const list = () => st.view === "time" ? (st.tmode === "all" ? A.filter(a => a.on && a.year >= yLo).map(a => ({ a, x: a.ax, y: a.ay })) : A.filter(a => a.year >= yLo).map(a => ({ a, x: a.tx, y: a.ty }))) : nodes;
 let drawn = [];
 function fit() {
-  if (st.view === "time") { const s = Math.min(4, Math.max(1, (yHi - yLo) * 10 * (H - 80) / (W - 60) / laneH)); for (const a of A) a.ty = a.ty0 * s; }
+  if (st.view === "time") {
+    if (st.tmode === "all") {
+      allTimeline();
+      const s = Math.min(3.5, Math.max(.6, (yHi - yLo) * 10 * (H - 96) / Math.max(W - 60, 1) / Math.max(allH, 10)));
+      for (const a of A) if (a.ay0 != null) a.ay = a.ay0 * s;
+    } else {
+      const s = Math.min(4, Math.max(1, (yHi - yLo) * 10 * (H - 80) / Math.max(W - 60, 1) / laneH));
+      for (const a of A) a.ty = a.ty0 * s;
+      laneMids.s = s;
+    }
+  }
   let x0, x1, y0, y1;
   if (grouped() && groups.length) { x0 = Math.min(...groups.map(g => g.x - g.r)); x1 = Math.max(...groups.map(g => g.x + g.r)); y0 = Math.min(...groups.map(g => g.y - g.r)) - 8; y1 = Math.max(...groups.map(g => g.y + g.r)); }
   else {
     let l = list(); const on = l.filter(n => n.a.on); if (st.view === "map" && on.length > 5) l = on; if (!l.length) { cam[st.view] ||= { k: 1, fit: 1, x: W / 2, y: H / 2 }; cam.base = 1; return draw(); }
     const q = (k, p) => { const s = l.map(n => n[k]).sort((m, n) => m - n); return s[Math.floor((s.length - 1) * p)]; }; x0 = q("x", .004); x1 = q("x", .996); y0 = q("y", .004); y1 = q("y", .996);
   }
-  const k = Math.min((W - 50) / Math.max(x1 - x0, 20), (H - 76) / Math.max(y1 - y0, 20), 12);
-  cam[st.view] = { k, fit: k, x: W / 2 - k * (x0 + x1) / 2, y: H / 2 - 4 - k * (y0 + y1) / 2 }; cam.base = k; draw();
+  const k = Math.min((W - 50) / Math.max(x1 - x0, 20), (H - (st.view === "time" ? 116 : 76)) / Math.max(y1 - y0, 20), 12);
+  cam[st.view] = { k, fit: k, x: W / 2 - k * (x0 + x1) / 2, y: H / 2 - (st.view === "time" ? 14 : 4) - k * (y0 + y1) / 2 }; cam.base = k; draw();
 }
 const scaleR = k => grouped() ? k : Math.min(2.6, Math.max(.45, Math.pow(k / cam.base, .55) * cam.baseR));
 const draw = () => { if (!raf) raf = requestAnimationFrame(paint); };
@@ -188,16 +199,47 @@ function axes(v) {
   ctx.strokeStyle = col.line; ctx.lineWidth = 1; ctx.fillStyle = col.mute; ctx.font = "500 13px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top";
   const every = v.k * 100 > 420 ? 1 : v.k * 100 > 260 ? 5 : v.k * 100 > 60 ? 10 : 20;
   for (let y = Math.ceil(yLo / every) * every; y <= yHi; y += every) { const x = (y - 1950) * 10 * v.k + v.x; if (x < 0 || x > W) continue; ctx.beginPath(); ctx.moveTo(x, 26); ctx.lineTo(x, H); ctx.stroke(); ctx.fillText(y, x, 8); }
+  if (st.tmode === "all") {
+    const by = v.y;
+    if (by > 26 && by < H) { ctx.strokeStyle = col.line; ctx.beginPath(); ctx.moveTo(0, by + 6); ctx.lineTo(W, by + 6); ctx.stroke(); }
+  } else {
+    const s = laneMids.s || 1;
+    ctx.font = "600 12px Inter, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    FAMS.forEach((name, f) => {
+      if (!st.fams.has(f) || laneMids[f] == null) return;
+      const y = laneMids[f] * s * v.k + v.y;
+      if (y < 32 || y > H - 16) return;
+      ctx.fillStyle = col.f[f]; ctx.beginPath(); ctx.arc(14, y, 4.5, 0, 7); ctx.fill();
+      ctx.strokeStyle = col.bg; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.strokeText(name, 24, y);
+      ctx.fillStyle = col.mute; ctx.fillText(name, 24, y);
+    });
+  }
 }
 function timeline() {
-  let base = 0;
+  let base = 0; laneMids = [];
   FAMS.forEach((_, f) => {
     const l = A.filter(a => a.fam === f && a.year >= yLo).sort((a, b) => (b.gross || 0) - (a.gross || 0)), cells = new Map(); let top = 0;
     for (const a of l) { const n = cells.get(a.year) || 0; cells.set(a.year, n + 1); a.lane = Math.floor(n / 3); a.tx = (a.year - 1950) * 10 + (n % 3 - 1) * 3.1; top = Math.max(top, a.lane); }
     for (const a of l) a.ty0 = a.ty = base + (a.lane % 2 ? 1 : -1) * Math.ceil(a.lane / 2) * 3.3 + top * 1.65;
+    laneMids[f] = base + top * 1.65;
     base += top * 3.3 + 16;
   });
   laneH = base;
+}
+function allTimeline() {
+  const byY = new Map();
+  for (const a of A) { a.ay0 = null; if (!a.on || a.year < yLo) continue; let l = byY.get(a.year); if (!l) byY.set(a.year, l = []); l.push(a); }
+  let maxRow = 1;
+  for (const [y, l] of byY) {
+    l.sort((a, b) => a.fam - b.fam || (b.gross || 0) - (a.gross || 0));
+    l.forEach((a, n) => {
+      const row = Math.floor(n / 3);
+      a.ax = (y - 1950) * 10 + (n % 3 - 1) * 3.1;
+      a.ay0 = a.ay = -row * 3.3;
+      if (row > maxRow) maxRow = row;
+    });
+  }
+  allH = maxRow * 3.3 + 12;
 }
 
 /* ---------- pointer ---------- */
@@ -238,8 +280,8 @@ const grow = (k, v, small, r, f, c = 8) => `<li><button class="r" data-g="${k}:$
 const links = (k, l) => l.map(v => `<button class="lk" data-g="${k}:${v}">${esc(nameOf(k, v))}</button>`).join(", ");
 const mode = l => { const c = new Map(); for (const x of l) c.set(x, (c.get(x) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); };
 const hash = h => history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
-function close() { if (st.sel < 0 && !st.grp) return; st.sel = -1; st.grp = null; $("panel").hidden = true; hash(st.view === "deg" ? actorHash() : grouped() ? "by=" + st.by : ""); measure(); draw(); }
-function go(i) { if (st.view !== "map" && st.view !== "time") view("map"); select(i); centre(i); }
+function close() { if (st.sel < 0 && !st.grp) return; st.sel = -1; st.grp = null; $("panel").hidden = true; hash(st.view === "deg" ? actorHash() : st.view === "time" ? "time=" + st.tmode : grouped() ? "by=" + st.by : ""); measure(); draw(); }
+function go(i) { if (st.view !== "map" && !(st.view === "time" && st.tmode !== "share")) view("map"); select(i); centre(i); }
 function centre(i) {
   measure(); const n = list().filter(n => n.a.i === i), v = cam[st.view]; if (!v) return;
   if (!n.length) { if (st.view === "time") view("map"); if (st.by !== "similar") setBy("similar"); select(i); if (nodes.some(n => n.a.i === i)) centre(i); return; }
@@ -503,6 +545,114 @@ $("list").addEventListener("click", e => {
   else if (d.step) { const y = $("list").scrollTop; dg.step = +d.step; degrees(); $("list").scrollTop = y; } else if (d.to) { dg.to = +d.to; degrees(); up(); } else if (d.center) { dg.from = +d.center; dg.step = 1; degrees(); up(); }
 });
 
+/* ---------- genre popularity over time ---------- */
+const TM = { share: "Share of movies", grossShare: "Share of box office (2025$)", count: "Movies per year", gross: "Box office per year (2025$)" };
+function genreShare() {
+  const on = A.filter(a => a.on && a.year >= yLo);
+  const fams = [...FAMS.keys()].filter(f => st.fams.has(f));
+  if (st.tfoc >= 0 && !st.fams.has(st.tfoc)) st.tfoc = -1;
+  if (!on.length || !fams.length) {
+    $("list").innerHTML = `<div class="in"><h2>Genre popularity over time</h2><p class="note">No movies match the current filters.</p></div>`;
+    return;
+  }
+  const y0 = Math.max(yLo, st.y0 ?? yLo), y1 = Math.min(yHi, st.y1 ?? yHi);
+  const years = []; for (let y = y0; y <= y1; y++) years.push(y);
+  const idx = new Map(years.map((y, i) => [y, i]));
+  const rawC = fams.map(() => new Float64Array(years.length));
+  const rawG = fams.map(() => new Float64Array(years.length));
+  const topByY = years.map(() => new Map());
+  const fPos = new Map(fams.map((f, i) => [f, i]));
+  for (const a of on) {
+    const yi = idx.get(a.year), fi = fPos.get(a.fam); if (yi == null || fi == null) continue;
+    rawC[fi][yi] += 1; rawG[fi][yi] += a.real || a.gross || 0;
+    const prev = topByY[yi].get(a.fam);
+    if (!prev || (a.real || a.gross || 0) > (prev.real || prev.gross || 0) || (!(a.real || a.gross) && a.links > prev.links)) topByY[yi].set(a.fam, a);
+  }
+  const useGross = st.tmetric === "grossShare" || st.tmetric === "gross";
+  const isShare = st.tmetric === "share" || st.tmetric === "grossShare";
+  const src = useGross ? rawG : rawC;
+  const half = Math.floor(st.tsmooth / 2);
+  const sm = fams.map((_, fi) => years.map((_, yi) => {
+    let s = 0, c = 0;
+    for (let k = Math.max(0, yi - half); k <= Math.min(years.length - 1, yi + half); k++) { s += src[fi][k]; c++; }
+    return c ? s / c : 0;
+  }));
+  const tot = years.map((_, yi) => fams.reduce((s, _, fi) => s + sm[fi][yi], 0));
+  const vals = fams.map((_, fi) => years.map((_, yi) => isShare ? (tot[yi] > 0 ? sm[fi][yi] / tot[yi] * 100 : 0) : sm[fi][yi]));
+  const yMax = isShare ? 100 : Math.max(1, ...tot);
+
+  const W = 860, H = 350, L = 52, R = 16, T = 14, B = 32, iw = W - L - R, ih = H - T - B;
+  const xAt = i => L + (years.length > 1 ? iw * i / (years.length - 1) : iw / 2);
+  const yAt = v => T + ih * (1 - v / yMax);
+  const ticks = isShare ? [0, 25, 50, 75, 100] : Array.from({ length: 5 }, (_, i) => yMax * i / 4);
+  const fmtY = v => isShare ? Math.round(v) + "%" : useGross ? usd(v) : Math.round(v).toLocaleString();
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${yAt(t).toFixed(1)}" y2="${yAt(t).toFixed(1)}"/><text x="${L - 8}" y="${(yAt(t) + 4).toFixed(1)}" text-anchor="end">${esc(fmtY(t))}</text>`).join("");
+  const step = years.length > 60 ? 10 : years.length > 25 ? 5 : 2;
+  const xl = years.map((y, i) => y % step === 0 ? `<text x="${xAt(i).toFixed(1)}" y="${H - 8}" text-anchor="middle">${y}</text>` : "").join("");
+
+  const cum = years.map(() => 0);
+  const bands = fams.map((f, fi) => {
+    const bot = [...cum];
+    for (let i = 0; i < years.length; i++) cum[i] += vals[fi][i];
+    const topPts = years.map((_, i) => `${i ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(cum[i]).toFixed(1)}`).join("");
+    const botPts = years.map((_, i) => { const j = years.length - 1 - i; return `L${xAt(j).toFixed(1)},${yAt(bot[j]).toFixed(1)}`; }).join("");
+    const op = st.tfoc < 0 ? .88 : st.tfoc === f ? .98 : .16;
+    return `<path class="band" data-fam="${f}" d="${topPts}${botPts}Z" fill="var(--f${f})" opacity="${op}"/>`;
+  }).join("");
+
+  // Peak decade per active genre family
+  const decMap = new Map();
+  for (const a of on) {
+    const dec = Math.floor(a.year / 10) * 10;
+    let d = decMap.get(dec); if (!d) decMap.set(dec, d = { tot: 0, by: new Map() });
+    const w = useGross ? (a.real || a.gross || 0) : 1;
+    d.tot += w;
+    let e = d.by.get(a.fam); if (!e) d.by.set(a.fam, e = { w: 0, top: a });
+    e.w += w;
+    if ((a.real || a.gross || 0) > (e.top.real || e.top.gross || 0)) e.top = a;
+  }
+  const peaks = fams.map(f => {
+    let bestDec = null, bestShare = -1, bestFilm = null;
+    for (const [dec, d] of decMap) {
+      if (d.tot <= 0) continue;
+      const e = d.by.get(f); if (!e) continue;
+      const sh = e.w / d.tot;
+      if (sh > bestShare) { bestShare = sh; bestDec = dec; bestFilm = e.top; }
+    }
+    return bestDec == null ? "" : `<li><button class="r" data-a="${bestFilm.i}"><i class="dot" style="--c:var(--f${f})"></i><span class="n">${esc(FAMS[f])}<small>Peaked in the ${bestDec}s (${Math.round(bestShare * 100)}% ${useGross ? "of box office" : "of movies"}) · e.g. ${esc(bestFilm.name)} (${bestFilm.year})</small>${bar(bestShare, f)}</span><span class="v">${bestDec}s</span></button></li>`;
+  }).join("");
+
+  $("list").innerHTML = `<div class="in"><h2>Genre popularity over time</h2>
+    <p class="note">See when each genre family rose and fell across ${years[0]}–${years.at(-1)}. Follows the filters above. Hover the chart for any year, or click a genre to highlight it.</p>
+    <div class="seg">${Object.entries(TM).map(([k, n]) => `<button data-tmetric="${k}" aria-pressed="${st.tmetric === k}">${n}</button>`).join("")}</div>
+    <div class="two"><label>Smoothing <select id="tsmooth"><option value="1" ${st.tsmooth === 1 ? "selected" : ""}>Exact year</option><option value="5" ${st.tsmooth === 5 ? "selected" : ""}>5-year average</option><option value="10" ${st.tsmooth === 10 ? "selected" : ""}>10-year average</option></select></label></div>
+    <div id="gchart"><svg id="gsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Stacked area chart of genre popularity over time"><g class="grid">${grid}</g>${bands}${xl}<line class="hair" id="ghair" x1="0" x2="0" y1="${T}" y2="${H - B}" hidden/></svg><div id="gtip" hidden></div></div>
+    <div class="gleg">${fams.map(f => `<button data-tfoc="${f}" class="${st.tfoc >= 0 && st.tfoc !== f ? "dim" : ""}" aria-pressed="${st.tfoc === f}"><i class="dot" style="--c:var(--f${f})"></i>${esc(FAMS[f])}</button>`).join("")}${st.tfoc >= 0 ? `<button data-tfoc="-1">Show all</button>` : ""}</div>
+    <h3>Peak decade by genre</h3><ul class="rows">${peaks}</ul>
+    <p class="note">${about()}</p></div>`;
+
+  const svg = $("gsvg"), hair = $("ghair"), tip = $("gtip"), box = $("gchart");
+  const showYear = e => {
+    const r = svg.getBoundingClientRect(); if (!r.width) return;
+    const sx = (e.clientX - r.left) / r.width * W;
+    const i = Math.max(0, Math.min(years.length - 1, Math.round((sx - L) / iw * (years.length - 1))));
+    const x = xAt(i); hair.setAttribute("x1", x.toFixed(1)); hair.setAttribute("x2", x.toFixed(1)); hair.hidden = false;
+    const rows = fams.map((f, fi) => ({ f, v: vals[fi][i] })).sort((a, b) => b.v - a.v);
+    const pickFam = st.tfoc >= 0 ? st.tfoc : rows[0]?.f;
+    const topF = topByY[i].get(pickFam) || [...topByY[i].values()].sort((a, b) => (b.real || b.gross || 0) - (a.real || a.gross || 0))[0];
+    tip.innerHTML = `<b>${years[i]}</b>` + rows.slice(0, 6).map(({ f, v }) =>
+      `<div class="gr"><span><i style="--c:var(--f${f})"></i>${esc(FAMS[f])}</span><b>${isShare ? Math.round(v) + "%" : useGross ? usd(v) : one(v)}</b></div>`).join("")
+      + (topF ? `<div class="topfilm">Top ${esc(FAMS[topF.fam].split(",")[0].toLowerCase())}: ${esc(topF.name)}</div>` : "");
+    tip.hidden = false;
+    const br = box.getBoundingClientRect(), lx = e.clientX - br.left;
+    tip.style.left = (lx + 18 + tip.offsetWidth > br.width ? Math.max(8, lx - tip.offsetWidth - 14) : lx + 14) + "px";
+    tip.style.top = Math.max(8, Math.min(e.clientY - br.top - 10, br.height - tip.offsetHeight - 8)) + "px";
+  };
+  svg.addEventListener("pointermove", showYear);
+  svg.addEventListener("pointerleave", () => { hair.hidden = true; tip.hidden = true; });
+  svg.addEventListener("click", e => { const b = e.target.closest("[data-fam]"); if (!b) return; const f = +b.dataset.fam; st.tfoc = st.tfoc === f ? -1 : f; genreShare(); });
+}
+
 /* ---------- controls ---------- */
 function measure() { // keeps the middle of the map in the middle when the stage changes size
   const b = $("stage").getBoundingClientRect(); if (!b.width) return; const dpr = devicePixelRatio || 1; if (W === b.width && H === b.height && cv.width === Math.round(b.width * dpr)) return;
@@ -510,24 +660,41 @@ function measure() { // keeps the middle of the map in the middle when the stage
 }
 function byUI() {
   document.querySelectorAll("#by button").forEach(b => { const on = b.dataset.by === st.by; b.setAttribute("aria-pressed", on); if (on && innerWidth <= 860) $("by").scrollLeft = b.offsetLeft - $("by").offsetLeft - 60; });
-  $("rankwrap").hidden = !grouped() || inOrder(st.by) || st.by === "genre"; $("groupbar").hidden = st.view !== "map";
+  document.querySelectorAll("#tmode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tm === st.tmode));
+  $("rankwrap").hidden = !grouped() || inOrder(st.by) || st.by === "genre"; $("groupbar").hidden = st.view !== "map"; $("timebar").hidden = st.view !== "time";
 }
 function view(v) {
-  st.view = v; const canvas = v === "map" || v === "time"; $("stage").hidden = !canvas; $("list").hidden = canvas; $("panel").hidden = true; st.sel = -1; st.grp = null; byUI();
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); hash(grouped() ? "by=" + st.by : ""); measure(); refilter(); if (!canvas) { $("list").scrollTop = 0; return; }
+  st.view = v; const canvas = v === "map" || (v === "time" && st.tmode !== "share"); $("stage").hidden = !canvas; $("list").hidden = canvas; $("panel").hidden = true; st.sel = -1; st.grp = null; byUI();
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); hash(v === "time" ? "time=" + st.tmode : grouped() ? "by=" + st.by : ""); measure(); refilter(); if (!canvas) { $("list").scrollTop = 0; return; }
   if (!cam[v]) fit(); cam.base = cam[v].fit; draw();
+}
+function setTmode(m) {
+  const wasCanvas = st.tmode !== "share", isCanvas = m !== "share";
+  if (wasCanvas && isCanvas && st.tmode !== m) glide();
+  st.tmode = m; st.sel = -1; st.grp = null; $("panel").hidden = true; byUI();
+  $("stage").hidden = !isCanvas; $("list").hidden = isCanvas;
+  hash("time=" + m);
+  if (!isCanvas) { genreShare(); $("list").scrollTop = 0; return; }
+  measure(); cam.time = null; refilter(); fit(); cam.base = cam.time.fit; draw();
 }
 function setBy(k, v) {
   glide(); st.by = k; st.top = 36; st.sel = -1; st.grp = v == null ? null : { k, v, f: [] }; $("panel").hidden = true; byUI(); measure(); refilter(true); fit();
   if (v != null) openGroup(k, v); else hash(k === "similar" ? "" : "by=" + k);
 }
 document.querySelector("nav").addEventListener("click", e => A && e.target.dataset.v && view(e.target.dataset.v));
+$("tmode").addEventListener("click", e => { const m = e.target.dataset.tm; if (m && A) setTmode(m); });
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || st.view !== "time") return;
+  if (b.dataset.tmetric) { st.tmetric = b.dataset.tmetric; genreShare(); }
+  else if (b.dataset.tfoc != null) { const f = +b.dataset.tfoc; st.tfoc = f < 0 || st.tfoc === f ? -1 : f; genreShare(); }
+});
+$("list").addEventListener("change", e => { if (e.target.id === "tsmooth") { st.tsmooth = +e.target.value; genreShare(); } });
 $("by").innerHTML = Object.entries(BY).map(([k, [n]]) => `<button data-by="${k}" aria-pressed="${k === "similar"}">${n}</button>`).join("");
 $("by").addEventListener("click", e => { const k = e.target.dataset.by; if (!k || !A) return; if (k === "mine" && !rated()) view("you"); else setBy(k); });
 $("ftoggle").onclick = () => { const o = $("filters").classList.toggle("open"); $("ftoggle").setAttribute("aria-expanded", o); };
 $("fams").innerHTML = FAMS.map((f, i) => `<button data-f="${i}" aria-pressed="true"><i class="dot" style="--c:var(--f${i})"></i>${esc(f)}</button>`).join("");
 const famsUI = () => document.querySelectorAll("#fams button").forEach(b => b.setAttribute("aria-pressed", st.fams.has(+b.dataset.f)));
-const again = () => { if (grouped()) { glide(); refilter(true); fit(); } else refilter(); };
+const again = () => { if (grouped()) { glide(); refilter(true); fit(); } else if (st.view === "time" && st.tmode === "all") { glide(); cam.time = null; refilter(); fit(); } else refilter(); };
 $("fams").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b || !A) return; const f = +b.dataset.f;
   if (st.fams.size === FAMS.length) st.fams = new Set([f]); else st.fams.has(f) ? st.fams.delete(f) : st.fams.add(f); if (!st.fams.size) st.fams = new Set(FAMS.keys()); famsUI(); again();
@@ -573,7 +740,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   matchMedia("(prefers-color-scheme:dark)").addEventListener("change", () => { theme(); draw(); }); document.fonts?.ready.then(draw);
   const fromHash = () => {
     const h = location.hash.slice(1), n = h.indexOf("="); if (!h) return; if (n < 0) { const i = A.findIndex(a => a.q === h); if (i >= 0 && i !== st.sel) go(i); return; }
-    const k = h.slice(0, n); let t = h.slice(n + 1); if (k === "degrees") { const u = new URLSearchParams(h), i = s => s ? P.indexOf(s) : -1, f = i(u.get("degrees")), o = i(u.get("to")); if (f >= 0) { dg.from = f; dg.to = o < 0 ? null : o; view("deg"); } return; } try { t = decodeURIComponent(t); } catch { return; } if (k === "by") { if (BY[t] && t !== st.by) setBy(t); return; } if (!BY[k] || k === "similar") return;
+    const k = h.slice(0, n); let t = h.slice(n + 1); if (k === "degrees") { const u = new URLSearchParams(h), i = s => s ? P.indexOf(s) : -1, f = i(u.get("degrees")), o = i(u.get("to")); if (f >= 0) { dg.from = f; dg.to = o < 0 ? null : o; view("deg"); } return; } if (k === "time" && ["lanes", "all", "share"].includes(t)) { st.tmode = t; view("time"); return; } try { t = decodeURIComponent(t); } catch { return; } if (k === "by") { if (BY[t] && t !== st.by) setBy(t); return; } if (!BY[k] || k === "similar") return;
     const v = BY[k][2] ? D.names[BY[k][2]].indexOf(t) : parseInt(t, 10); if (v >= 0) setBy(k, v);
   };
   addEventListener("hashchange", fromHash); fromHash();
