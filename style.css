@@ -116,3 +116,4 @@ details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;f
 .gleg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 18px}
 .gleg button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:4px 10px;font-size:13px}
 .gleg button.dim{opacity:.42}
+.bol-lk{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}.bol-lk:hover{background:var(--card)}
